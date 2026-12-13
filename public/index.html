@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <title>ViewPay — Panel del Conductor</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="viewport-wrapper">
+      <main class="phone-shell" aria-label="Panel móvil ViewPay">
+        <header class="app-header">
+          <div class="brand-row">
+            <span class="brand-title">ViewPay</span>
+            <span id="trip-badge" class="badge badge-idle">SIN VIAJE</span>
+          </div>
+          <p id="trip-meta" class="trip-meta">Inicia un viaje para registrar pagos</p>
+        </header>
+
+        <section id="error-banner" class="error-banner hidden" role="alert"></section>
+
+        <section class="total-card" aria-label="Total recaudado">
+          <div class="total-label">Total del viaje</div>
+          <div id="trip-total" class="total-amount">S/ 0.00</div>
+          <div id="trip-count" class="total-count">0 pagos</div>
+        </section>
+
+        <section class="trip-controls" aria-label="Controles de viaje">
+          <div id="controls-idle" class="btn-grid">
+            <button id="btn-start-ida" class="btn btn-primary" type="button">
+              Iniciar IDA
+            </button>
+            <button id="btn-start-vuelta" class="btn btn-secondary" type="button">
+              Iniciar VUELTA
+            </button>
+          </div>
+
+          <div id="controls-open" class="btn-grid hidden">
+            <button id="btn-pause-resume" class="btn btn-warning" type="button">
+              Pausar
+            </button>
+            <button id="btn-close-trip" class="btn btn-danger" type="button">
+              Cerrar viaje
+            </button>
+          </div>
+        </section>
+
+        <section class="payments-section" aria-label="Lista de pagos">
+          <div class="section-header">
+            <h2>Pagos recibidos</h2>
+            <span class="section-hint">Tiempo real</span>
+          </div>
+          <div id="payments-list" class="payments-empty">
+            <p>Aún no hay pagos registrados en este viaje.</p>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="summary-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="summary-title">
+      <div class="modal-card">
+        <h2 id="summary-title">Resumen del viaje cerrado</h2>
+        <dl class="summary-list">
+          <div>
+            <dt>Dirección</dt>
+            <dd id="summary-direction">-</dd>
+          </div>
+          <div>
+            <dt>Total recaudado</dt>
+            <dd id="summary-total" class="summary-highlight">S/ 0.00</dd>
+          </div>
+          <div>
+            <dt>Cantidad de pagos</dt>
+            <dd id="summary-count">0</dd>
+          </div>
+        </dl>
+        <button id="btn-close-modal" class="btn btn-primary btn-full" type="button">
+          Aceptar
+        </button>
+      </div>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
