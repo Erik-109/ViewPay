@@ -1,0 +1,17 @@
+{
+  "name": "viewpay",
+  "version": "1.0.0",
+  "description": "ViewPay MVP - Validación en tiempo real y geolocalización de pagos digitales",
+  "type": "module",
+  "main": "src/infrastructure/server.js",
+  "scripts": {
+    "test": "node --test test/domain_db.test.js"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "ws": "^8.23.2"
+  },
+  "engines": {
+    "node": ">=24.0.0"
+  }
+}
