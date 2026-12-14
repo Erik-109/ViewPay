@@ -1,10 +1,12 @@
 const state = {
   trip: null,
   stats: { totalCents: 0, count: 0 },
+  payments: [],
   busy: false,
 };
 
 const els = {
+  wsStatus: document.getElementById('ws-status'),
   tripBadge: document.getElementById('trip-badge'),
   tripMeta: document.getElementById('trip-meta'),
   errorBanner: document.getElementById('error-banner'),
@@ -16,6 +18,7 @@ const els = {
   btnStartVuelta: document.getElementById('btn-start-vuelta'),
   btnPauseResume: document.getElementById('btn-pause-resume'),
   btnCloseTrip: document.getElementById('btn-close-trip'),
+  paymentsList: document.getElementById('payments-list'),
   summaryModal: document.getElementById('summary-modal'),
   summaryDirection: document.getElementById('summary-direction'),
   summaryTotal: document.getElementById('summary-total'),
@@ -28,12 +31,15 @@ function formatSoles(totalCents) {
   return `S/ ${(safeCents / 100).toFixed(2)}`;
 }
 
-function formatTime(isoString) {
+function formatTime(isoString, withSeconds = false) {
   if (!isoString) return '';
   const date = new Date(isoString);
-  return Number.isNaN(date.getTime())
-    ? isoString
-    : date.toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' });
+  if (Number.isNaN(date.getTime())) return isoString;
+  return date.toLocaleTimeString('es-PE', {
+    hour: '2-digit',
+    minute: '2-digit',
+    ...(withSeconds ? { second: '2-digit' } : {}),
+  });
 }
 
 function showError(message) {
@@ -48,15 +54,69 @@ function showError(message) {
 
 function setBusy(busy) {
   state.busy = busy;
-  const buttons = [
+  [
     els.btnStartIda,
     els.btnStartVuelta,
     els.btnPauseResume,
     els.btnCloseTrip,
-  ];
-  buttons.forEach((btn) => {
+  ].forEach((btn) => {
     btn.disabled = busy;
   });
+}
+
+function renderPayments() {
+  if (state.payments.length === 0) {
+    els.paymentsList.innerHTML = '<p class="payments-empty">Aún no hay pagos registrados.</p>';
+    return;
+  }
+
+  els.paymentsList.innerHTML = '';
+  for (const payment of state.payments) {
+    const card = document.createElement('article');
+    card.className = 'payment-card';
+
+    const top = document.createElement('div');
+    top.className = 'payment-top';
+
+    const payer = document.createElement('span');
+    payer.className = 'payment-payer';
+    payer.textContent = payment.payerName;
+
+    const amount = document.createElement('span');
+    amount.className = 'payment-amount';
+    amount.textContent = payment.amountFormatted || formatSoles(payment.amountCents);
+
+    top.append(payer, amount);
+
+    const meta = document.createElement('div');
+    meta.className = 'payment-meta';
+
+    const timeSpan = document.createElement('span');
+    timeSpan.textContent = formatTime(payment.receivedAt, true);
+    meta.appendChild(timeSpan);
+
+    if (payment.securityCode) {
+      const codeTag = document.createElement('span');
+      codeTag.className = 'tag tag-code';
+      codeTag.textContent = `Cód: ${payment.securityCode}`;
+      meta.appendChild(codeTag);
+    }
+
+    if (payment.tripId === null) {
+      const offTripTag = document.createElement('span');
+      offTripTag.className = 'tag tag-offtrip';
+      offTripTag.textContent = 'Fuera de viaje';
+      meta.appendChild(offTripTag);
+    }
+
+    const srcTag = document.createElement('span');
+    srcTag.className = 'tag tag-source';
+    srcTag.textContent = payment.source;
+    meta.appendChild(srcTag);
+
+    card.append(top, meta);
+    els.paymentsList.appendChild(card);
+  }
 }
 
 function render() {
@@ -72,23 +132,24 @@ function render() {
     els.tripMeta.textContent = 'Inicia un viaje para registrar pagos';
     els.controlsIdle.classList.remove('hidden');
     els.controlsOpen.classList.add('hidden');
-    return;
-  }
-
-  els.controlsIdle.classList.add('hidden');
-  els.controlsOpen.classList.remove('hidden');
-
-  if (trip.status === 'ACTIVE') {
-    els.tripBadge.classList.add('badge-active');
-    els.tripBadge.textContent = `ACTIVO · ${trip.direction}`;
-    els.btnPauseResume.textContent = 'Pausar';
   } else {
-    els.tripBadge.classList.add('badge-paused');
-    els.tripBadge.textContent = `EN PAUSA · ${trip.direction}`;
-    els.btnPauseResume.textContent = 'Reanudar';
+    els.controlsIdle.classList.add('hidden');
+    els.controlsOpen.classList.remove('hidden');
+
+    if (trip.status === 'ACTIVE') {
+      els.tripBadge.classList.add('badge-active');
+      els.tripBadge.textContent = `ACTIVO · ${trip.direction}`;
+      els.btnPauseResume.textContent = 'Pausar';
+    } else {
+      els.tripBadge.classList.add('badge-paused');
+      els.tripBadge.textContent = `EN PAUSA · ${trip.direction}`;
+      els.btnPauseResume.textContent = 'Reanudar';
+    }
+
+    els.tripMeta.textContent = `Viaje #${trip.id} · Iniciado a las ${formatTime(trip.startedAt)}`;
   }
 
-  els.tripMeta.textContent = `Viaje #${trip.id} · Iniciado a las ${formatTime(trip.startedAt)}`;
+  renderPayments();
 }
 
 async function apiRequest(url, options = {}) {
@@ -103,16 +164,57 @@ async function apiRequest(url, options = {}) {
   return data;
 }
 
-async function loadActiveTrip() {
+async function loadInitialState() {
   showError('');
   try {
-    const data = await apiRequest('/api/trips/active');
-    state.trip = data.trip;
-    state.stats = data.stats || { totalCents: 0, count: 0 };
+    const activeData = await apiRequest('/api/trips/active');
+    state.trip = activeData.trip;
+    state.stats = activeData.stats || { totalCents: 0, count: 0 };
+
+    const paymentsData = await apiRequest('/api/payments');
+    const allPayments = paymentsData.payments || [];
+    state.payments = state.trip
+      ? allPayments.filter((p) => p.tripId === state.trip.id || p.tripId === null)
+      : allPayments.filter((p) => p.tripId === null);
+
     render();
   } catch (err) {
     showError(err.message);
   }
+}
+
+function connectWebSocket() {
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+
+  ws.addEventListener('open', () => {
+    els.wsStatus.textContent = 'En vivo';
+    els.wsStatus.className = 'ws-pill ws-online';
+  });
+
+  ws.addEventListener('message', (event) => {
+    try {
+      const msg = JSON.parse(event.data);
+      if (msg.event === 'PaymentRegistered' && msg.payload?.payment) {
+        const incoming = msg.payload.payment;
+        if (!state.payments.some((p) => p.id === incoming.id)) {
+          state.payments.unshift(incoming);
+        }
+        if (state.trip && incoming.tripId === state.trip.id && msg.payload.tripStats) {
+          state.stats = msg.payload.tripStats;
+        }
+        render();
+      }
+    } catch {
+      // Ignora mensajes WS malformados
+    }
+  });
+
+  ws.addEventListener('close', () => {
+    els.wsStatus.textContent = 'Reconectando...';
+    els.wsStatus.className = 'ws-pill ws-offline';
+    setTimeout(connectWebSocket, 2000);
+  });
 }
 
 async function handleStartTrip(direction) {
@@ -126,6 +228,7 @@ async function handleStartTrip(direction) {
     });
     state.trip = data.trip;
     state.stats = data.stats;
+    state.payments = state.payments.filter((p) => p.tripId === null);
     render();
   } catch (err) {
     showError(err.message);
@@ -163,6 +266,7 @@ async function handleCloseTrip() {
     });
     state.trip = null;
     state.stats = { totalCents: 0, count: 0 };
+    state.payments = state.payments.filter((p) => p.tripId === null);
     render();
 
     const summary = data.summary;
@@ -185,4 +289,5 @@ els.btnCloseModal.addEventListener('click', () => {
   els.summaryModal.classList.add('hidden');
 });
 
-loadActiveTrip();
+loadInitialState();
+connectWebSocket();

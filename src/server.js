@@ -1,3 +1,4 @@
+import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
@@ -16,29 +17,44 @@ import {
   ResumeTrip,
   StartTrip,
 } from './application/trips/index.js';
+import { RegisterPayment } from './application/payments/RegisterPayment.js';
 import { SQLiteConnection } from './infrastructure/db/SQLiteConnection.js';
 import { SqliteTripRepository } from './infrastructure/db/SqliteTripRepository.js';
 import { SqlitePaymentRepository } from './infrastructure/db/SqlitePaymentRepository.js';
+import { WsRealtimeNotifier } from './infrastructure/realtime/WsRealtimeNotifier.js';
 import { createTripsRouter } from './infrastructure/http/tripsRoutes.js';
+import { createPaymentsRouter } from './infrastructure/http/paymentsRoutes.js';
 
-export function createApp({ dbPath } = {}) {
+export function createServerApp({ dbPath } = {}) {
   const connection = new SQLiteConnection(dbPath ? { dbPath } : undefined);
   const db = connection.getDatabase();
 
   const tripRepository = new SqliteTripRepository(db);
   const paymentRepository = new SqlitePaymentRepository(db);
 
+  const app = express();
+  const server = http.createServer(app);
+  const realtimeNotifier = new WsRealtimeNotifier({ server, path: '/ws' });
+
   const startTrip = new StartTrip({ tripRepository });
   const pauseTrip = new PauseTrip({ tripRepository, paymentRepository });
   const resumeTrip = new ResumeTrip({ tripRepository, paymentRepository });
   const closeTrip = new CloseTrip({ tripRepository, paymentRepository });
   const getActiveTrip = new GetActiveTrip({ tripRepository, paymentRepository });
+  const registerPayment = new RegisterPayment({
+    tripRepository,
+    paymentRepository,
+    realtimeNotifier,
+  });
 
-  const app = express();
   app.use(express.json());
 
   const publicDir = path.resolve(process.cwd(), 'public');
   app.use(express.static(publicDir));
+
+  app.get('/simulador', (_req, res) => {
+    res.sendFile(path.join(publicDir, 'simulador.html'));
+  });
 
   app.use(
     '/api/trips',
@@ -49,6 +65,14 @@ export function createApp({ dbPath } = {}) {
       closeTrip,
       getActiveTrip,
       tripRepository,
+    })
+  );
+
+  app.use(
+    '/',
+    createPaymentsRouter({
+      registerPayment,
+      paymentRepository,
     })
   );
 
@@ -67,7 +91,7 @@ export function createApp({ dbPath } = {}) {
     return res.status(500).json({ error: 'Error interno del servidor' });
   });
 
-  return { app, connection };
+  return { app, server, connection, realtimeNotifier };
 }
 
 const isMainModule =
@@ -76,13 +100,14 @@ const isMainModule =
 if (isMainModule) {
   const port = Number(process.env.PORT) || 3000;
   const host = '0.0.0.0';
-  const { app, connection } = createApp();
+  const { server, connection, realtimeNotifier } = createServerApp();
 
-  const server = app.listen(port, host, () => {
+  server.listen(port, host, () => {
     console.log(`ViewPay escuchando en http://${host}:${port}`);
   });
 
   const shutdown = () => {
+    realtimeNotifier.close();
     server.close(() => {
       connection.close();
       process.exit(0);

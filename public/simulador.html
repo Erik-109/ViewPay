@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <title>ViewPay — Simulador de Pagos</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="viewport-wrapper">
+      <main class="phone-shell" aria-label="Simulador de Webhook Yape">
+        <header class="app-header">
+          <div class="brand-row">
+            <span class="brand-title">Simulador Yape</span>
+            <a class="nav-link" href="/">← Panel conductor</a>
+          </div>
+          <p class="trip-meta">Envía notificaciones reales al endpoint POST /webhook/yape</p>
+        </header>
+
+        <section class="sim-card">
+          <span class="sim-label">Plantillas rápidas</span>
+          <div class="presets-list">
+            <button
+              class="preset-btn"
+              type="button"
+              data-text="Juan Pérez te envió un pago por S/ 2.50. El cód. de seguridad es: 418"
+            >
+              Juan Pérez · S/ 2.50 · Cód 418
+            </button>
+            <button
+              class="preset-btn"
+              type="button"
+              data-text="María López te envió un pago por S/ 1.50"
+            >
+              María López · S/ 1.50 · Sin código
+            </button>
+            <button
+              class="preset-btn"
+              type="button"
+              data-text="Carlos Ruiz te envió un pago por S/ 3.00. El cód. de seguridad es: 902"
+            >
+              Carlos Ruiz · S/ 3.00 · Cód 902
+            </button>
+          </div>
+        </section>
+
+        <section class="sim-card">
+          <label class="sim-label" for="raw-text">Texto de notificación</label>
+          <textarea id="raw-text" class="sim-textarea">Juan Pérez te envió un pago por S/ 2.50. El cód. de seguridad es: 418</textarea>
+
+          <div class="btn-grid">
+            <button id="btn-send-new" class="btn btn-primary" type="button">
+              Enviar pago nuevo
+            </button>
+            <button id="btn-resend" class="btn btn-warning" type="button" disabled>
+              Reenviar misma notificación
+            </button>
+          </div>
+        </section>
+
+        <section class="sim-card">
+          <div class="section-header">
+            <span class="sim-label">Respuesta del webhook</span>
+            <span id="http-badge" class="badge badge-idle">-</span>
+          </div>
+          <pre id="sim-output" class="sim-response">Esperando envío...</pre>
+        </section>
+      </main>
+    </div>
+
+    <script type="module">
+      const rawTextEl = document.getElementById('raw-text');
+      const btnSendNew = document.getElementById('btn-send-new');
+      const btnResend = document.getElementById('btn-resend');
+      const httpBadge = document.getElementById('http-badge');
+      const simOutput = document.getElementById('sim-output');
+
+      let lastPayload = null;
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          rawTextEl.value = btn.dataset.text || '';
+        });
+      });
+
+      async function sendWebhook(payload) {
+        const response = await fetch('/webhook/yape', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await response.json();
+
+        httpBadge.textContent = `${response.status} ${data.status || ''}`.trim();
+        httpBadge.className = 'badge';
+        if (response.status === 201) {
+          httpBadge.classList.add('badge-active');
+        } else if (data.duplicate) {
+          httpBadge.classList.add('badge-paused');
+        } else {
+          httpBadge.classList.add('badge-idle');
+        }
+
+        simOutput.textContent = JSON.stringify(data, null, 2);
+      }
+
+      btnSendNew.addEventListener('click', async () => {
+        lastPayload = {
+          rawText: rawTextEl.value,
+          source: 'SIMULATOR',
+          receivedAt: new Date().toISOString(),
+          eventId: `sim_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+        };
+        btnResend.disabled = false;
+        await sendWebhook(lastPayload);
+      });
+
+      btnResend.addEventListener('click', async () => {
+        if (!lastPayload) return;
+        await sendWebhook(lastPayload);
+      });
+    </script>
+  </body>
+</html>

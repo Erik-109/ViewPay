@@ -91,7 +91,33 @@ export class SqlitePaymentRepository extends PaymentRepository {
     return mapRowToPayment(row);
   }
 
-  async findAll() {
+  async findAll({ tripId } = {}) {
+    if (tripId === null) {
+      const rows = this.db
+        .prepare(
+          `SELECT id, trip_id, payer_name, amount_cents, security_code, received_at,
+                  source, raw_text, dedupe_key, lat, lng, stop_name, status, attended_at
+           FROM payments
+           WHERE trip_id IS NULL
+           ORDER BY id DESC`
+        )
+        .all();
+      return rows.map(mapRowToPayment);
+    }
+
+    if (Number.isInteger(tripId) && tripId > 0) {
+      const rows = this.db
+        .prepare(
+          `SELECT id, trip_id, payer_name, amount_cents, security_code, received_at,
+                  source, raw_text, dedupe_key, lat, lng, stop_name, status, attended_at
+           FROM payments
+           WHERE trip_id = ?
+           ORDER BY id DESC`
+        )
+        .all(tripId);
+      return rows.map(mapRowToPayment);
+    }
+
     const rows = this.db
       .prepare(
         `SELECT id, trip_id, payer_name, amount_cents, security_code, received_at,

@@ -11,10 +11,16 @@
       <main class="phone-shell" aria-label="Panel móvil ViewPay">
         <header class="app-header">
           <div class="brand-row">
-            <span class="brand-title">ViewPay</span>
+            <div class="brand-left">
+              <span class="brand-title">ViewPay</span>
+              <span id="ws-status" class="ws-pill ws-offline">Conectando...</span>
+            </div>
             <span id="trip-badge" class="badge badge-idle">SIN VIAJE</span>
           </div>
-          <p id="trip-meta" class="trip-meta">Inicia un viaje para registrar pagos</p>
+          <div class="header-subrow">
+            <p id="trip-meta" class="trip-meta">Inicia un viaje para registrar pagos</p>
+            <a class="nav-link" href="/simulador" target="_blank" rel="noopener">Simulador ↗</a>
+          </div>
         </header>
 
         <section id="error-banner" class="error-banner hidden" role="alert"></section>
@@ -50,8 +56,8 @@
             <h2>Pagos recibidos</h2>
             <span class="section-hint">Tiempo real</span>
           </div>
-          <div id="payments-list" class="payments-empty">
-            <p>Aún no hay pagos registrados en este viaje.</p>
+          <div id="payments-list" class="payments-list">
+            <p class="payments-empty">Aún no hay pagos registrados.</p>
           </div>
         </section>
       </main>
